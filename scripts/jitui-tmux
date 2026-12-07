@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Runs jitui inside a detached tmux session for visual testing.
+# Every operation goes through this one entry point so a single
+# allow rule covers the whole workflow.
+#
+# usage:
+#   jitui-tmux start [dir] [width] [height]   default: the jitui repo, 120, 30
+#   jitui-tmux keys <tmux-key...>             e.g. keys j, keys Enter
+#   jitui-tmux capture [file]                 dump screen to stdout or file
+#   jitui-tmux stop
+#
+# App stderr goes to $JITUI_TMUX_LOG (default /tmp/jitui-tmux.log).
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+session="${JITUI_TMUX_SESSION:-jitui}"
+log="${JITUI_TMUX_LOG:-/tmp/jitui-tmux.log}"
+tmux=/usr/bin/tmux
+
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+  start)
+    dir="${1:-$repo}"
+    w="${2:-120}"
+    h="${3:-30}"
+    "$tmux" kill-session -t "$session" 2>/dev/null || true
+    (cd "$repo" && cargo build --release --quiet)
+    "$tmux" new-session -d -s "$session" -x "$w" -y "$h" \
+      "exec '$repo/target/release/jitui' --directory '$dir' 2>'$log'"
+    ;;
+  keys)
+    "$tmux" send-keys -t "$session" "$@"
+    ;;
+  capture)
+    "$tmux" capture-pane -t "$session" -p > "${1:-/dev/stdout}"
+    ;;
+  stop)
+    "$tmux" kill-session -t "$session" 2>/dev/null || true
+    ;;
+  *)
+    echo "usage: jitui-tmux start [dir] [width] [height] | keys <key...> | capture [file] | stop" >&2
+    exit 1
+    ;;
+esac
