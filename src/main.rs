@@ -147,11 +147,32 @@ mod tests {
     #[test]
     fn env_overrides_the_default_project() {
         let _home = crate::app::test_env::HOME.lock().unwrap();
-        let config = apply_env_overrides(Config::default());
-        assert_eq!(config.default_project, None);
+
+        // A developer shell (private.fish) may export this variable;
+        // the test needs to start from a clean slate and must put the
+        // value back even when an assert fails mid-test.
+        let saved = std::env::var("JITUI_DEFAULT_PROJECT").ok();
+        struct Restore(&'static str, Option<String>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                // SAFETY: dropped on the thread holding the test_env
+                // lock.
+                unsafe {
+                    match &self.1 {
+                        Some(value) => std::env::set_var(self.0, value),
+                        None => std::env::remove_var(self.0),
+                    }
+                }
+            }
+        }
+        let _restore = Restore("JITUI_DEFAULT_PROJECT", saved);
 
         // SAFETY: set per test under the test_env lock.
         unsafe {
+            std::env::remove_var("JITUI_DEFAULT_PROJECT");
+            let config = apply_env_overrides(Config::default());
+            assert_eq!(config.default_project, None);
+
             std::env::set_var("JITUI_DEFAULT_PROJECT", " PANDA ");
             let config = apply_env_overrides(Config::default());
             assert_eq!(config.default_project.as_deref(), Some("PANDA"));
