@@ -138,12 +138,21 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     render_statusline(frame, app, statusline, &theme);
 }
 
+// Span foreground colors override the list highlight style, so the
+// selected row's spans must carry the contrasting color themselves.
+pub(crate) fn restyle_selected(line: &mut Line<'_>, theme: &Theme) {
+    let style = Style::default().fg(theme.selected_text);
+    for span in line.spans.iter_mut() {
+        *span = std::mem::take(span).patch_style(style);
+    }
+}
+
 pub(crate) fn highlight_selection(frame: &mut Frame, app: &App) {
     let Some(selection) = app.selection() else {
         return;
     };
     let theme = app.theme();
-    let style = Style::default().fg(theme.background).bg(theme.selected);
+    let style = Style::default().fg(theme.selected_text).bg(theme.selected);
     let buffer = frame.buffer_mut();
     for (row, columns) in selection.line_ranges(app.detail_inner) {
         for column in columns {
@@ -209,11 +218,13 @@ fn render_component_menu(frame: &mut Frame, app: &App, content: Rect, theme: &Th
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
+    let selection = app.component_menu_selection();
     let items: Vec<Line> = components
         .iter()
-        .map(|component| {
+        .enumerate()
+        .map(|(position, component)| {
             let checked = app.component_active(component);
-            Line::from(vec![
+            let mut line = Line::from(vec![
                 Span::styled(
                     if checked { "[x] " } else { "[ ] " },
                     if checked {
@@ -223,14 +234,18 @@ fn render_component_menu(frame: &mut Frame, app: &App, content: Rect, theme: &Th
                     },
                 ),
                 Span::styled(component.clone(), Style::default().fg(theme.text)),
-            ])
+            ]);
+            if position == selection {
+                restyle_selected(&mut line, theme);
+            }
+            line
         })
         .collect();
     let list = List::new(items)
-        .highlight_style(Style::default().bg(theme.selected).fg(theme.background))
+        .highlight_style(Style::default().bg(theme.selected).fg(theme.selected_text))
         .highlight_symbol("▍ ");
     let mut state = ListState::default();
-    state.select(Some(app.component_menu_selection()));
+    state.select(Some(selection));
     frame.render_stateful_widget(list, inner, &mut state);
 }
 

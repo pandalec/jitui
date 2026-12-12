@@ -120,14 +120,18 @@ fn render_issue_list(
 
     let row_width = inner.width.saturating_sub(2) as usize;
 
+    let selected_position = visible
+        .iter()
+        .position(|&index| index == app.selected_issue)
+        .unwrap_or(0);
+
     let items: Vec<Line> = visible
         .iter()
-        .map(|&index| {
+        .enumerate()
+        .map(|(position, &index)| {
             let issue = &issues[index];
             let mut spans = issue_row_spans(issue, query, theme);
 
-            // Right-align the status when it fits, like jitui's
-            // task/category pair.
             let used: usize = spans.iter().map(Span::width).sum();
             let status_width = issue.status.chars().count();
             if used + status_width < row_width {
@@ -138,19 +142,19 @@ fn render_issue_list(
                     Style::default().fg(theme.dim),
                 ));
             }
-            Line::from(spans)
+            let mut line = Line::from(spans);
+            if position == selected_position {
+                super::restyle_selected(&mut line, theme);
+            }
+            line
         })
         .collect();
 
     let list = List::new(items)
-        .highlight_style(Style::default().bg(theme.selected).fg(theme.background))
+        .highlight_style(Style::default().bg(theme.selected).fg(theme.selected_text))
         .highlight_symbol("▍ ");
 
     let mut state = ListState::default();
-    let selected_position = visible
-        .iter()
-        .position(|&index| index == app.selected_issue)
-        .unwrap_or(0);
     // Seed the offset kept from the last frame, so ratatui scrolls
     // minimally instead of pinning the selection to a pane edge.
     *state.offset_mut() = app.issues_offset;
